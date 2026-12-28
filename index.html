@@ -1,0 +1,78 @@
+cat << 'EOF' > templates/index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ bot_name }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 24px; }
+    .box { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p.sub { margin: 0 0 16px; color: #555; }
+    #messages { height: 380px; overflow-y: auto; border: 1px solid #e2e6ec; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .msg { margin: 8px 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; }
+    .user { background: #e3f2fd; text-align: right; }
+    .bot { background: #f1f3f4; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px; border: 1px solid #cfd5de; border-radius: 8px; font-size: 15px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; font-size: 15px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>{{ bot_name }}</h1>
+    <p class="sub">{{ bot_description }}</p>
+    <div id="messages">
+      <div class="msg bot">Hi! Paste a suspicious text, email, or link, or ask how to spot online scams.</div>
+    </div>
+    <form id="chat-form">
+      <input id="prompt" type="text" placeholder="Example: A text says my parcel is stuck—click here..." required />
+      <button type="submit">Send</button>
+    </form>
+  </div>
+  <script>
+    const form = document.getElementById("chat-form");
+    const input = document.getElementById("prompt");
+    const messages = document.getElementById("messages");
+    let sessionId = localStorage.getItem("scam_bot_session") || "";
+
+    function addMsg(text, cls) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      addMsg(text, "user");
+      input.value = "";
+      addMsg("Thinking...", "bot");
+      const pending = messages.lastElementChild;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, session_id: sessionId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          pending.textContent = "Error: " + (data.error || "Something went wrong.");
+          return;
+        }
+        sessionId = data.session_id;
+        localStorage.setItem("scam_bot_session", sessionId);
+        pending.textContent = data.reply;
+      } catch {
+        pending.textContent = "Network error. Is the server running?";
+      }
+    });
+  </script>
+</body>
+</html>
+EOF
